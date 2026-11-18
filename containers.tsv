@@ -1,0 +1,6 @@
+tool	version	image	digest
+hybracter	0.14.1	quay.io/gbouras13/hybracter:latest	sha256:a17887bdfaa769cdb8d60d0f05c61c18e5dccf2f51d541fa190ff9e5bd94d43f
+seqkit	2.14.0	quay.io/biocontainers/seqkit:2.14.0--hb192632_0	sha256:45fb535880be37dfed5be5517111fb8bfdd6234ef36e725b126a6131b1af2ef0
+checkm2	1.1.0	quay.io/biocontainers/checkm2:1.1.0--pyhdfd78af_2	sha256:46a87d598f59c404a4198779f007106a4b80de3bd13df54e2a4ddd5bc7d2a96e
+mash	2.3	quay.io/biocontainers/mash:2.3--hf85e966_11	sha256:5ec679a567729361c247addb9725a7b2de4aa3697d2c7220a58b01921fe5e953
+mlst	2.35.0	quay.io/biocontainers/mlst:2.35.0--hdfd78af_1	sha256:6ba023036322b8b342f0d39d9d9d016594b56bdda3f40bd73c34ad44ab935ed1
