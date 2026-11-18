@@ -1,0 +1,6 @@
+tool	version	artifact	source	notes
+checkm2	1.1.0	uniref100.KO.1.dmnd	https://zenodo.org/records/14897628	CheckM2 v1.1.0 reference database; use only with the pinned CheckM2 1.1.0 image.
+mash-genomes	238	RefSeqSketches_238.msh.gz	https://zenodo.org/records/24207943	Latest RefSeq prokaryotic representative-genome sketch as of 2026-11-18; published MD5 33c3aca8320234a036f31ba1058d5131.
+mash-plasmids	NCBI snapshot at setup	RefSeq plasmid genomic FASTA files	https://ftp.ncbi.nlm.nih.gov/refseq/release/plasmid/	Download the genomic FASTA files, record the snapshot date, and preserve the generated Mash sketch and SHA-256 checksums.
+mlst	bundled in image	MLST scheme data	https://github.com/tseemann/mlst	Database snapshot is bundled in the pinned MLST image; image digest fixes the software and bundled data together.
+hybracter	bundled in image	Hybracter environments and database	https://github.com/gbouras13/hybracter	HPC image includes environments and database; image digest pins the bundled contents.
