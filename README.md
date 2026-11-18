@@ -2,15 +2,15 @@
 
 Nextflow workflow for long-read bacterial genome assembly with Hybracter, plus sequence statistics, genome quality assessment, Mash screening and MLST. The workflow is being prepared for reproducible execution with Singularity/Apptainer containers and SLURM.
 
-**Status: scaffold in progress.** Container versions and immutable image digests have been selected, and a database preparation script is provided but has not yet been run on a cluster. The Nextflow workflow and SLURM run have not yet been completed or tested. Do not use this repository for production analyses yet.
+**Status: draft.** The workflow parses and builds a graph with Nextflow 26.10.6. A complete run, database setup and SLURM/container execution have not yet been validated. Inspect results before research use.
 
-## Planned tools
+## Tools and databases
 
 `containers.tsv` records the selected tool releases, image references and digests. Hybracter 0.14.1 is the maintained upstream HPC image; the other tools use versioned Biocontainers images. The Hybracter image includes its workflow environments and database. The selected CheckM2 and Mash reference database sources are recorded in `databases.tsv`; downloaded data will be stored outside the repository and supplied through `CHECKM2_DB` and `MASH_DB`.
 
 The Mash reference will combine the current RefSeq prokaryotic representative-genome sketch with a dated RefSeq plasmid snapshot, preserving the existing genome-plus-plasmid screening scope. Because the NCBI plasmid archive is updated over time, record the snapshot date and checksums and keep the downloaded files unchanged for reruns.
 
-The previous FASTCAT step was used only to concatenate FASTQ files; the workflow will replace that step with a validated streaming concatenation and gzip, while SeqKit provides the read statistics. This avoids depending on a separate FASTCAT container.
+FASTQ files are streamed together and gzipped; SeqKit provides read statistics. Database files and genome inputs are not stored in Git.
 
 ## Requirements
 
@@ -38,11 +38,26 @@ tail -n +2 containers.tsv | while IFS=$'\t' read -r tool version image digest; d
 done
 ```
 
-Replace the example cache and temporary paths with writable paths suitable for your system. Do not continue if a pull fails; resolve it and pull the missing image first.
+Replace the example cache and temporary paths with writable paths suitable for your system. For Apptainer, replace `singularity` with `apptainer`. Do not continue if a pull fails; resolve it and pull the missing image first. Container SIF files are optional because the config uses pinned registry digests.
+
+## Input layout
+
+Put each sample's long-read FASTQ files directly in its own subdirectory. Files may end in `.fastq`, `.fastq.gz`, `.fq` or `.fq.gz`; multiple files in a sample directory are concatenated in sorted filename order.
+
+```text
+input/
+├── sampleA/
+│   ├── reads_1.fastq.gz
+│   └── reads_2.fastq.gz
+└── sampleB/
+    └── reads.fq.gz
+```
+
+Sample directory names must be unique and contain letters, digits, dots, underscores or hyphens, beginning with a letter or digit. `--samples sampleA,sampleB` optionally selects samples. `--sample_date YYYYMMDD` optionally appends one shared date to output names.
 
 ## Prepare databases
 
-The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It records the snapshot date and checksums. Use a new database path; the script intentionally refuses to overwrite an existing one. Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster.
+The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It records the snapshot date and checksums. Use a new database path; the script intentionally refuses to overwrite an existing one. Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster. Review site policies and confirm adequate storage before starting; a failed setup leaves partial files at `DB_ROOT`, which must be handled before retrying.
 
 ```bash
 # Choose absolute paths on filesystems suitable for your cluster.
@@ -61,3 +76,26 @@ export MASH_DB="$DB_ROOT/mash/refseq_genomes_and_plasmids.msh"
 ```
 
 Keep the database directory and checksum file unchanged for reproducible reruns. `MLST` scheme data and Hybracter's internal environments/database are provided by their pinned images.
+
+## Run on SLURM
+
+Set `CHECKM2_DB` and `MASH_DB` to the prepared absolute paths. Run Nextflow from a login node according to your cluster's policies; SLURM executes the tasks. Set the work directory to persistent storage visible to compute nodes so Nextflow can resume completed tasks. Hybracter runs in node-local scratch by default; `--use_scratch false` runs it in the persistent task directory instead.
+
+```bash
+export CHECKM2_DB=/path/to/bacterial-assembly-databases/checkm2/uniref100.KO.1.dmnd
+export MASH_DB=/path/to/bacterial-assembly-databases/mash/refseq_genomes_and_plasmids.msh
+
+nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
+  -profile slurm \
+  --inputDir /path/to/input \
+  --outDir "$PWD/results" \
+  --run_name example \
+  --cpus 4 --hybracter_cpus 16 --checkm2_cpus 16 --mash_cpus 4 \
+  --medaka_model r1041_e82_400bps_hac_g615 \
+  --memory '32 GB' --time '6h' \
+  -work-dir "$PWD/work-example"
+```
+
+Hybracter's selected Medaka model is passed with `--medaka_override`; `--auto` is enabled so the workflow writes the two-column long-read sample sheet that Hybracter requires. Specify a different model with `--medaka_model` when appropriate for the sequencing chemistry/basecaller. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
+
+Results are published under `results/<run_name>/`, including per-sample assemblies and statuses, combined summaries, and `<run_name>_tool_status_summary.tsv`. Tool failures and samples with no exported assembly result in a nonzero final task. Keep the work directory and use the same command with `-resume` after resolving a failed task.

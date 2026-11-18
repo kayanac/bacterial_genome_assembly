@@ -18,9 +18,16 @@ if [[ "$DB_ROOT" == / || -e "$DB_ROOT" ]]; then
   echo "DB_ROOT must be a new, unused path: $DB_ROOT" >&2
   exit 2
 fi
-if ! command -v singularity >/dev/null 2>&1; then
-  echo "SingularityCE is required to prepare the databases." >&2
-  exit 127
+CONTAINER_ENGINE=${CONTAINER_ENGINE:-}
+if [[ -z "$CONTAINER_ENGINE" ]]; then
+  if command -v singularity >/dev/null 2>&1; then
+    CONTAINER_ENGINE=singularity
+  elif command -v apptainer >/dev/null 2>&1; then
+    CONTAINER_ENGINE=apptainer
+  else
+    echo "SingularityCE or Apptainer is required to prepare the databases." >&2
+    exit 127
+  fi
 fi
 for image in checkm2 mash; do
   if [[ ! -r "$PROJECT_DIR/images/${image}.sif" ]]; then
@@ -41,7 +48,7 @@ DB_ROOT=$(cd -- "$DB_ROOT" && pwd -P)
 SETUP_TMP=$(cd -- "$SETUP_TMP" && pwd -P)
 mkdir -p "$DB_ROOT/checkm2" "$DB_ROOT/mash/plasmid_fastas"
 
-singularity exec --cleanenv \
+"$CONTAINER_ENGINE" exec --cleanenv \
   --bind "$DB_ROOT:$DB_ROOT" \
   --bind "$SETUP_TMP:$SETUP_TMP" \
   --env "TMPDIR=$SETUP_TMP" \
@@ -77,15 +84,15 @@ if [[ ! -s "$PLASMID_LIST" ]]; then
   exit 1
 fi
 
-singularity exec --cleanenv \
+"$CONTAINER_ENGINE" exec --cleanenv \
   --bind "$DB_ROOT:$DB_ROOT" \
   --bind "$SETUP_TMP:$SETUP_TMP" \
   --env "TMPDIR=$SETUP_TMP" \
   "$PROJECT_DIR/images/mash.sif" \
-  mash sketch -p "${MASH_CPUS:-4}" -k 21 -s 1000 \
+  mash sketch -p "${MASH_CPUS:-4}" -i -k 21 -s 1000 \
     -l "$PLASMID_LIST" -o "$MASH_DIR/refseq_plasmids"
 
-singularity exec --cleanenv \
+"$CONTAINER_ENGINE" exec --cleanenv \
   --bind "$DB_ROOT:$DB_ROOT" \
   "$PROJECT_DIR/images/mash.sif" \
   mash paste "$MASH_DIR/refseq_genomes_and_plasmids" \
