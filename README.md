@@ -99,7 +99,7 @@ nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
   --outDir "$PWD/results" \
   --run_name example \
   --cpus 4 --hybracter_cpus 16 --checkm2_cpus 16 --mash_cpus 4 \
-  --medaka_model r1041_e82_400bps_hac_g615 \
+  --medaka_model r1041_e82_400bps_hac_v5.0.0 \
   --memory '32 GB' --time '6h' \
   -work-dir "$PWD/work-example"
 ```
