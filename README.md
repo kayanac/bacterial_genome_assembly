@@ -8,9 +8,9 @@ Nextflow workflow for long-read bacterial genome assembly with Hybracter, plus s
 
 `containers.tsv` records the selected tool releases, image references and digests. Hybracter 0.14.1 is the maintained upstream HPC image; the other tools use versioned Biocontainers images. The Hybracter image includes its workflow environments and database. The selected CheckM2 and Mash reference database sources are recorded in `databases.tsv`; downloaded data will be stored outside the repository and supplied through `CHECKM2_DB` and `MASH_DB`.
 
-The Mash reference will combine the current RefSeq prokaryotic representative-genome sketch with a dated RefSeq plasmid snapshot, preserving the existing genome-plus-plasmid screening scope. Because the NCBI plasmid archive is updated over time, record the snapshot date and checksums and keep the downloaded files unchanged for reruns.
+The Mash reference will combine the current RefSeq prokaryotic representative-genome sketch with a dated RefSeq plasmid snapshot. Because the NCBI plasmid archive is updated over time, record the snapshot date and checksums and keep the downloaded files unchanged for reruns.
 
-FASTQ files are streamed together and gzipped; SeqKit provides read statistics. Database files and genome inputs are not stored in Git.
+FASTQ files are streamed together and gzipped; SeqKit provides read statistics.
 
 ## Requirements
 
