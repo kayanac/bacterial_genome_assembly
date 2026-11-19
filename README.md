@@ -57,7 +57,7 @@ Sample directory names must be unique and contain letters, digits, dots, undersc
 
 ## Prepare databases
 
-The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It records the snapshot date and checksums. Use a new database path; the script intentionally refuses to overwrite an existing one. Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster. Review site policies and confirm adequate storage before starting; a failed setup leaves partial files at `DB_ROOT`, which must be handled before retrying.
+The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It reads the NCBI directory index and downloads only matching plasmid FASTA archives; `DOWNLOAD_JOBS` controls parallel downloads (default 4). Existing valid downloads are checked and reused after an interrupted setup. It records the snapshot date and checksums. Use a new database path; the script intentionally refuses to overwrite an existing one. Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster. Review site policies and confirm adequate storage before starting; a failed setup leaves partial files at `DB_ROOT`, which can be resumed with the documented option.
 
 ```bash
 # Choose absolute paths on filesystems suitable for your cluster.
@@ -77,13 +77,13 @@ export MASH_DB="$DB_ROOT/mash/refseq_genomes_and_plasmids.msh"
 
 Keep the database directory and checksum file unchanged for reproducible reruns. `MLST` scheme data and Hybracter's internal environments/database are provided by their pinned images.
 
-If CheckM2 downloaded successfully but setup stopped before Mash downloaded any files, reuse the existing CheckM2 database without downloading it again:
+If setup stopped after CheckM2 finished downloading, resume using the existing database and any valid Mash files already downloaded:
 
 ```bash
 MASH_CPUS=4 scripts/prepare_databases.sh "$DB_ROOT" "$SETUP_TMP" --reuse-checkm2
 ```
 
-The script refuses this option if the Mash directory contains files or setup already completed. A non-empty CheckM2 file alone does not establish that its download completed successfully.
+The script verifies the expected CheckM2 file and resumes valid Mash downloads. It refuses to overwrite existing Mash sketches or checksums; inspect the partial setup before retrying if you already see those outputs.
 
 ## Run on SLURM
 

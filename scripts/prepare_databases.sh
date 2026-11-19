@@ -21,9 +21,24 @@ if [[ -n "$REUSE_CHECKM2" ]]; then
     echo "Cannot reuse CheckM2: expected an incomplete setup with a non-empty $CHECKM2_DATABASE." >&2
     exit 2
   fi
-  if [[ -d "$DB_ROOT/mash" ]] && [[ -n "$(find "$DB_ROOT/mash" -mindepth 1 ! -type d -print -quit)" ]]; then
-    echo "Cannot reuse CheckM2: $DB_ROOT/mash contains existing files; inspect them before continuing." >&2
-    exit 2
+  if [[ -d "$DB_ROOT/mash" ]]; then
+    if [[ -e "$DB_ROOT/mash/refseq_plasmids.msh" || -e "$DB_ROOT/mash/refseq_genomes_and_plasmids.msh" ]]; then
+      echo "Cannot reuse CheckM2: Mash sketch output already exists; inspect the partial setup before continuing." >&2
+      exit 2
+    fi
+    unexpected=$(find "$DB_ROOT/mash" -type f ! \
+      \( -name 'RefSeqSketches_238.msh' \
+         -o -name 'RefSeqSketches_238.msh.gz' \
+         -o -name 'plasmid_index.html' \
+         -o -name 'plasmid_urls.txt' \
+         -o -name 'plasmid_fastas.txt' \
+         -o -name 'plasmid.*.genomic.fna.gz' \
+         -o -name 'index.html' \
+         -o -name 'robots.txt' \) -print -quit)
+    if [[ -n "$unexpected" ]]; then
+      echo "Cannot reuse CheckM2: unexpected file in Mash directory: $unexpected" >&2
+      exit 2
+    fi
   fi
 elif [[ "$DB_ROOT" == / || -e "$DB_ROOT" ]]; then
   echo "DB_ROOT must be a new, unused path: $DB_ROOT" >&2
@@ -46,7 +61,7 @@ for image in checkm2 mash; do
     exit 1
   fi
 done
-for command_name in curl find gzip md5sum sha256sum sort wget xargs; do
+for command_name in curl find gzip md5sum python3 sha256sum sort xargs; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Required command not found: $command_name" >&2
     exit 127
@@ -80,18 +95,81 @@ fi
 
 MASH_DIR="$DB_ROOT/mash"
 REFSEQ_ARCHIVE="$MASH_DIR/RefSeqSketches_238.msh.gz"
-curl --fail --location --retry 3 \
-  --output "$REFSEQ_ARCHIVE" \
-  "https://zenodo.org/records/24207943/files/RefSeqSketches_238.msh.gz"
+if [[ ! -s "$REFSEQ_ARCHIVE" ]]; then
+  curl --fail --location --retry 3 --continue-at - \
+    --output "$REFSEQ_ARCHIVE" \
+    "https://zenodo.org/records/24207943/files/RefSeqSketches_238.msh.gz"
+fi
 printf '%s  %s\n' \
   '33c3aca8320234a036f31ba1058d5131' \
   "$REFSEQ_ARCHIVE" | md5sum --check -
-gzip --keep --decompress "$REFSEQ_ARCHIVE"
+if [[ ! -s "$MASH_DIR/RefSeqSketches_238.msh" ]]; then
+  gzip --keep --decompress "$REFSEQ_ARCHIVE"
+fi
 
-wget --recursive --level=1 --no-parent --no-directories \
-  --accept='plasmid.*.genomic.fna.gz' \
-  --directory-prefix="$MASH_DIR/plasmid_fastas" \
+PLASMID_INDEX="$MASH_DIR/plasmid_index.html"
+PLASMID_URLS="$MASH_DIR/plasmid_urls.txt"
+curl --fail --location --retry 3 \
+  --output "$PLASMID_INDEX" \
   'https://ftp.ncbi.nlm.nih.gov/refseq/release/plasmid/'
+
+python3 - "$PLASMID_INDEX" > "$PLASMID_URLS" <<'PY'
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
+import re
+import sys
+
+base = "https://ftp.ncbi.nlm.nih.gov/refseq/release/plasmid/"
+pattern = re.compile(r"plasmid(?:\.\d+)+\.genomic\.fna\.gz$")
+
+class Hrefs(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        href = dict(attrs).get("href", "")
+        url = urljoin(base, href)
+        name = urlparse(url).path.rsplit("/", 1)[-1]
+        if urlparse(url).netloc == urlparse(base).netloc and pattern.fullmatch(name):
+            self.urls.add(url)
+
+parser = Hrefs()
+with open(sys.argv[1], encoding="utf-8") as index:
+    parser.feed(index.read())
+for url in sorted(parser.urls):
+    print(url)
+PY
+
+if [[ ! -s "$PLASMID_URLS" ]]; then
+  echo "No RefSeq plasmid genomic FASTA archives were listed at $PLASMID_INDEX" >&2
+  exit 1
+fi
+
+download_plasmid() {
+  local url=$1
+  local name=${url##*/}
+  local target="$MASH_DIR/plasmid_fastas/$name"
+  if [[ -s "$target" ]] && gzip --test "$target" 2>/dev/null; then
+    echo "Already downloaded and verified: $name"
+    return
+  fi
+  curl --fail --location --retry 3 --continue-at - \
+    --output "$target" "$url"
+}
+if [[ ! "${DOWNLOAD_JOBS:-4}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "DOWNLOAD_JOBS must be a positive integer." >&2
+  exit 2
+fi
+export MASH_DIR
+export -f download_plasmid
+xargs -r -P "${DOWNLOAD_JOBS:-4}" -I '{}' \
+  bash -c 'download_plasmid "$1"' _ '{}' < "$PLASMID_URLS"
+
+rm -f -- "$MASH_DIR/plasmid_fastas/index.html" \
+  "$MASH_DIR/plasmid_fastas/robots.txt"
 
 PLASMID_LIST="$MASH_DIR/plasmid_fastas.txt"
 find "$MASH_DIR/plasmid_fastas" -type f -name 'plasmid.*.genomic.fna.gz' -print \
@@ -100,6 +178,9 @@ if [[ ! -s "$PLASMID_LIST" ]]; then
   echo "No RefSeq plasmid FASTA archives were downloaded." >&2
   exit 1
 fi
+while IFS= read -r fasta; do
+  gzip --test "$fasta"
+done < "$PLASMID_LIST"
 
 "$CONTAINER_ENGINE" exec --cleanenv \
   --bind "$DB_ROOT:$DB_ROOT" \
@@ -125,7 +206,8 @@ fi
   printf 'snapshot_date_utc\t%s\n' "$(date -u +%F)"
   printf 'checkm2_database_version\t1.1.0\n'
   printf 'mash_refseq_genomes_version\t238\n'
-  printf 'mash_refseq_plasmids_source\tNCBI RefSeq release/plasmid at download time\n'
+  printf 'mash_refseq_plasmids_source\tNCBI RefSeq release/plasmid\n'
+  printf 'mash_refseq_plasmid_files\t%s\n' "$(wc -l < "$PLASMID_LIST" | tr -d ' ')"
 } > "$DB_ROOT/database_snapshot.tsv"
 
 (
