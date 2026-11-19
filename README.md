@@ -70,19 +70,27 @@ MASH_CPUS=4 scripts/prepare_databases.sh "$DB_ROOT" "$SETUP_TMP"
 After setup, export the two database paths for the workflow:
 
 ```bash
-export CHECKM2_DB="$DB_ROOT/checkm2/uniref100.KO.1.dmnd"
+export CHECKM2_DB="$DB_ROOT/checkm2/CheckM2_database/uniref100.KO.1.dmnd"
 export MASH_DB="$DB_ROOT/mash/refseq_genomes_and_plasmids.msh"
 (cd "$DB_ROOT" && sha256sum -c sha256sums.txt)
 ```
 
 Keep the database directory and checksum file unchanged for reproducible reruns. `MLST` scheme data and Hybracter's internal environments/database are provided by their pinned images.
 
+If CheckM2 downloaded successfully but setup stopped before Mash downloaded any files, reuse the existing CheckM2 database without downloading it again:
+
+```bash
+MASH_CPUS=4 scripts/prepare_databases.sh "$DB_ROOT" "$SETUP_TMP" --reuse-checkm2
+```
+
+The script refuses this option if the Mash directory contains files or setup already completed. A non-empty CheckM2 file alone does not establish that its download completed successfully.
+
 ## Run on SLURM
 
 Set `CHECKM2_DB` and `MASH_DB` to the prepared absolute paths. Run Nextflow from a login node according to your cluster's policies; SLURM executes the tasks. Set the work directory to persistent storage visible to compute nodes so Nextflow can resume completed tasks. Hybracter runs in node-local scratch by default; `--use_scratch false` runs it in the persistent task directory instead.
 
 ```bash
-export CHECKM2_DB=/path/to/bacterial-assembly-databases/checkm2/uniref100.KO.1.dmnd
+export CHECKM2_DB=/path/to/bacterial-assembly-databases/checkm2/CheckM2_database/uniref100.KO.1.dmnd
 export MASH_DB=/path/to/bacterial-assembly-databases/mash/refseq_genomes_and_plasmids.msh
 
 nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
