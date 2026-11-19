@@ -11,7 +11,7 @@ params.checkm2_cpus = 16
 params.mash_cpus = 4
 params.min_read_length = 1000
 params.min_read_quality = 9
-params.medaka_model = 'r1041_e82_400bps_hac_v5.0.0'
+params.medaka_model = ''
 params.use_scratch = true
 params.memory = '32 GB'
 params.time = '06h'
@@ -94,6 +94,7 @@ process RUN_HYBRACTER_SAMPLE {
         emit: hybracter_out
 
     script:
+    def medakaArgs = params.medaka_model ? "--medaka_override --medakaModel '${params.medaka_model}'" : ''
     """
     set -euo pipefail
     mkdir -p hybracter_out
@@ -120,7 +121,7 @@ process RUN_HYBRACTER_SAMPLE {
       --threads ${task.cpus} \\
       --min_length ${params.min_read_length} \\
       --min_quality ${params.min_read_quality} \\
-      --auto --medaka_override --medakaModel '${params.medaka_model}' \\
+      --auto ${medakaArgs} \\
       > hybracter.log 2>&1 || rc=\$?
 
     if [ "\$rc" -eq 0 ]; then
@@ -529,7 +530,7 @@ workflow {
         log.error '--sample_date must be omitted or use YYYYMMDD.'
         exit 1
     }
-    if (!(params.medaka_model ==~ /^[A-Za-z0-9._-]+$/)) {
+    if (params.medaka_model && !(params.medaka_model ==~ /^[A-Za-z0-9._-]+$/)) {
         log.error '--medaka_model contains unsupported characters.'
         exit 1
     }

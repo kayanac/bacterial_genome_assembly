@@ -99,11 +99,12 @@ nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
   --outDir "$PWD/results" \
   --run_name example \
   --cpus 4 --hybracter_cpus 16 --checkm2_cpus 16 --mash_cpus 4 \
-  --medaka_model r1041_e82_400bps_hac_v5.0.0 \
   --memory '32 GB' --time '6h' \
   -work-dir "$PWD/work-example"
 ```
 
-Hybracter's selected Medaka model is passed with `--medaka_override`; `--auto` is enabled so the workflow writes the two-column long-read sample sheet that Hybracter requires. Specify a different model with `--medaka_model` when appropriate for the sequencing chemistry/basecaller. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
+By default, Hybracter uses Medaka's `--bacteria` mode. It attempts to select a bacterial model from the reads' basecaller metadata; Hybracter 0.14.1 falls back to `r1041_e82_400bps_bacterial_methylation` if model resolution fails, so check the polishing logs and model compatibility with your reads. To deliberately use another model, pass the workflow option `--medaka_model MODEL`; the workflow then passes both `--medaka_override` and `--medakaModel MODEL` to Hybracter instead of using its bacterial default. Choose a model compatible with your basecaller and chemistry.
+
+The workflow uses Hybracter's `--auto` for chromosome-size estimation and its two-column long-read sample sheet. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
 
 Results are published under `results/<run_name>/`, including per-sample assemblies and statuses, combined summaries, and `<run_name>_tool_status_summary.tsv`. Tool failures and samples with no exported assembly result in a nonzero final task. Keep the work directory and inspect task logs if a run fails. When using `-resume`, check task statuses carefully: a task that recorded a tool failure may still be cached and not retried.
