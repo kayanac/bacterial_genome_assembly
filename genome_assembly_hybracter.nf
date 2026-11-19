@@ -45,7 +45,7 @@ process CONCAT_FASTQ {
 
     CONCAT="${sample_label}_concat.fastq.gz"
     STATUS="${sample_label}_concat_status.tsv"
-    mapfile -d '' FASTQS < <(find . -maxdepth 1 -type f \\
+    mapfile -d '' FASTQS < <(find -L . -maxdepth 1 -type f \\
       \\( -iname '*.fastq' -o -iname '*.fastq.gz' -o -iname '*.fq' -o -iname '*.fq.gz' \\) \\
       -print0 | sort -z)
 
@@ -58,7 +58,7 @@ process CONCAT_FASTQ {
     rc=0
     {
       for f in "\${FASTQS[@]}"; do
-        case "\$f" in
+        case "\${f,,}" in
           *.gz) gzip -cd -- "\$f" ;;
           *) cat -- "\$f" ;;
         esac
@@ -80,6 +80,9 @@ process RUN_HYBRACTER_SAMPLE {
     cpus { params.hybracter_cpus as Integer }
     memory { params.hybracter_memory }
     time { params.hybracter_time }
+
+    publishDir "${params.outDir}/${params.run_name}", mode: 'copy', overwrite: true,
+        saveAs: { name -> name.endsWith('_hybracter_status.tsv') ? "${sample_label}_hybracter/${name}" : null }
 
     input:
     tuple val(sample_id), val(sample_label), path(concat_fastq_gz), path(concat_status)
@@ -153,8 +156,6 @@ process EXPORT_SAMPLE_ASSETS {
     STATUS="\${SAMPLE}_export_status.tsv"
     FINAL="\${SAMPLE}_hybracter.fasta"
     SUMMARY="\${SAMPLE}_hybracter_summary.tsv"
-    cp -p '${hyb_status}' "\${SAMPLE}_hybracter_status.tsv"
-
     # Copy filtered/trimmed reads if Hybracter produced a non-empty file.
     src_filt_trim=\$(find "\$HYB/processing/qc" -maxdepth 1 -type f \\
       -name "\${SAMPLE}_filt_trim.fastq.gz" -print -quit 2>/dev/null || true)
@@ -282,7 +283,8 @@ process COLLATE_HYBRACTER_SUMMARY {
     OUT="${params.run_name}_hybracter_summary.tsv"
     : > "\$OUT"
     header_written=
-    for f in *.tsv; do
+    for f in *_hybracter_summary.tsv; do
+      [ "\$f" = "\$OUT" ] && continue
       [ -s "\$f" ] || continue
       if [ -z "\$header_written" ]; then
         head -n 1 "\$f" >> "\$OUT"
@@ -317,14 +319,14 @@ process COLLATE_SEQKIT_SUMMARY {
     OUT="${params.run_name}_seqkitstats_summary.tsv"
     : > "\$OUT"
     header_written=
-    for f in *.tsv; do
+    for f in *_seqkitstats.tsv; do
+      [ "\$f" = "\$OUT" ] && continue
       [ -s "\$f" ] || continue
       if [ -z "\$header_written" ]; then
         head -n 1 "\$f" >> "\$OUT"
         header_written=1
-      else
-        tail -n +2 "\$f" >> "\$OUT"
       fi
+      tail -n +2 "\$f" >> "\$OUT"
     done
     if [ -z "\$header_written" ]; then
       printf 'stage\\tfile\\tformat\\ttype\\tnum_seqs\\tsum_len\\tmin_len\\tavg_len\\tmax_len\\n' > "\$OUT"
@@ -399,7 +401,7 @@ process MLST_RUN_ALL {
     set -euo pipefail
     OUT="${params.run_name}_mlst_results.tsv"
     STATUS="${params.run_name}_mlst_status.tsv"
-    mapfile -t FASTAS < <(find . -maxdepth 1 -type f -name '*_hybracter.fasta' -size +0c | sort)
+    mapfile -t FASTAS < <(find -L . -maxdepth 1 -type f -name '*_hybracter.fasta' -size +0c | sort)
     if [ \${#FASTAS[@]} -eq 0 ]; then
       : > "\$OUT"
       printf 'RUN\\tMLST\\tMLST_SKIPPED_NO_ASSEMBLIES\\n' > "\$STATUS"
@@ -476,7 +478,7 @@ process WRITE_TOOL_STATUS_SUMMARY {
     set -euo pipefail
     OUT="${params.run_name}_tool_status_summary.tsv"
     printf 'Sample\\tTool\\tResult\\n' > "\$OUT"
-    for f in *.tsv; do
+    for f in *_status.tsv; do
       [ -s "\$f" ] && cat "\$f" >> "\$OUT"
     done
     """
@@ -606,7 +608,7 @@ workflow {
             exit 1
         }
         def sampleLabel = params.sample_date ? "${sampleId}_${params.sample_date}" : sampleId
-        tuple(sampleId, sampleLabel, reads)
+        tuple(sampleId, sampleLabel, reads.collect { it.toPath() })
     }
 
     def samples_ch = Channel.fromList(samples)

@@ -4,6 +4,9 @@ work/
 results/
 images/
 databases/
+bacterial-assembly-databases/
+*.dmnd
+*.msh
 *.sif
 *.fastq
 *.fastq.gz
