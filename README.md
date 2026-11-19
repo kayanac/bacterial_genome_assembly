@@ -99,12 +99,14 @@ nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
   --outDir "$PWD/results" \
   --run_name example \
   --cpus 4 --hybracter_cpus 16 --checkm2_cpus 16 --mash_cpus 4 \
-  --memory '32 GB' --time '6h' \
+  --memory '32 GB' --time '6h' --mash_memory '32 GB' \
   -work-dir "$PWD/work-example"
 ```
 
 By default, Hybracter uses Medaka's `--bacteria` mode. It attempts to select a bacterial model from the reads' basecaller metadata; Hybracter 0.14.1 falls back to `r1041_e82_400bps_bacterial_methylation` if model resolution fails, so check the polishing logs and model compatibility with your reads. To deliberately use another model, pass the workflow option `--medaka_model MODEL`; the workflow then passes both `--medaka_override` and `--medakaModel MODEL` to Hybracter instead of using its bacterial default. Choose a model compatible with your basecaller and chemistry.
 
 The workflow uses Hybracter's `--auto` for chromosome-size estimation and its two-column long-read sample sheet. Its temporary files and Snakemake source cache are placed in the task's temporary directory instead of the container's home directory. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
+
+Mash requests 32 GB per sample by default; adjust `--mash_memory` for the reference sketch and cluster limits. This is separate from the general `--memory` setting. Increasing it changes the Mash task script so `-resume` reruns Mash rather than caching a previously recorded failure.
 
 Results are published under `results/<run_name>/`, including per-sample assemblies and statuses, combined summaries, and `<run_name>_tool_status_summary.tsv`. Tool failures and samples with no exported assembly result in a nonzero final task. Keep the work directory and inspect task logs if a run fails. When using `-resume`, check task statuses carefully: a task that recorded a tool failure may still be cached and not retried.

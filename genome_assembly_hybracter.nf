@@ -19,6 +19,7 @@ params.hybracter_memory = '128 GB'
 params.hybracter_time = '72h'
 params.checkm2_memory = '32 GB'
 params.checkm2_time = '04h'
+params.mash_memory = '32 GB'
 
 process CONCAT_FASTQ {
     tag { sample_id }
@@ -424,7 +425,7 @@ process MASH_SAMPLE {
     tag { sample_id }
     container params.mash_container
     cpus { params.mash_cpus as Integer }
-    memory '8 GB'
+    memory { params.mash_memory }
     time '2h'
 
     publishDir "${params.outDir}/${params.run_name}", mode: 'copy', overwrite: true,
@@ -448,6 +449,7 @@ process MASH_SAMPLE {
       exit 0
     fi
 
+    printf 'Mash memory requested: %s; allocated: %s\\n' '${params.mash_memory as nextflow.util.MemoryUnit}' '${task.memory}' >&2
     rc=0
     mash screen -w -p ${task.cpus} '${params.mash_db}' '${final_fasta}' \\
       > "\$OUT" 2> mash.stderr || rc=\$?
