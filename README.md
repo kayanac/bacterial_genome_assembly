@@ -2,8 +2,6 @@
 
 Nextflow workflow for long-read bacterial genome assembly with Hybracter, plus sequence statistics, genome quality assessment, Mash screening and MLST. The workflow is being prepared for reproducible execution with Singularity/Apptainer containers and SLURM.
 
-**Status: draft.** The workflow parses and builds a graph with Nextflow 26.10.6. A complete run, database setup and SLURM/container execution have not yet been validated. Inspect results before research use.
-
 ## Tools and databases
 
 `containers.tsv` records the selected tool releases, image references and digests. Hybracter 0.14.1 is the maintained upstream HPC image; the other tools use versioned Biocontainers images. The Hybracter image includes its workflow environments and database. The selected CheckM2 and Mash reference database sources are recorded in `databases.tsv`; downloaded data will be stored outside the repository and supplied through `CHECKM2_DB` and `MASH_DB`.
@@ -57,7 +55,7 @@ Sample directory names must be unique and contain letters, digits, dots, undersc
 
 ## Prepare databases
 
-The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It reads the NCBI directory index and downloads only matching plasmid FASTA archives; `DOWNLOAD_JOBS` controls parallel downloads (default 4). Existing valid downloads are checked and reused after an interrupted setup. It records the snapshot date and checksums. Use a new database path; the script intentionally refuses to overwrite an existing one. Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster. Review site policies and confirm adequate storage before starting; a failed setup leaves partial files at `DB_ROOT`, which can be resumed with the documented option.
+The database preparation script downloads CheckM2 1.1.0 data, the RefSeq prokaryotic Mash sketch v238, and the current NCBI RefSeq plasmid FASTA archives, then builds one combined Mash sketch. It reads the NCBI directory index and downloads only matching plasmid FASTA archives; `DOWNLOAD_JOBS` controls parallel downloads (default 4). Downloading and sketching the plasmid collection may take time and storage, so use a suitable SLURM allocation if required by your cluster. Review site policies and confirm adequate storage before starting; a failed setup leaves partial files at `DB_ROOT`, which can be resumed with the documented option.
 
 ```bash
 # Choose absolute paths on filesystems suitable for your cluster.
@@ -105,7 +103,7 @@ nextflow -c nextflow_assembly.config run genome_assembly_hybracter.nf \
 
 By default, Hybracter uses Medaka's `--bacteria` mode. It attempts to select a bacterial model from the reads' basecaller metadata; Hybracter 0.14.1 falls back to `r1041_e82_400bps_bacterial_methylation` if model resolution fails, so check the polishing logs and model compatibility with your reads. To deliberately use another model, pass the workflow option `--medaka_model MODEL`; the workflow then passes both `--medaka_override` and `--medakaModel MODEL` to Hybracter instead of using its bacterial default. Choose a model compatible with your basecaller and chemistry.
 
-The workflow uses Hybracter's `--auto` for chromosome-size estimation and its two-column long-read sample sheet. Its temporary files and Snakemake source cache are placed in the task's temporary directory instead of the container's home directory. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
+The workflow uses Hybracter's `--auto` for chromosome-size estimation and its two-column long-read sample sheet. The Hybracter task's default time limit is 72 hours and memory request is 128 GB.
 
 Mash requests 32 GB per sample by default; adjust `--mash_memory` for the reference sketch and cluster limits. This is separate from the general `--memory` setting. Increasing it changes the Mash task script so `-resume` reruns Mash rather than caching a previously recorded failure.
 
