@@ -112,7 +112,8 @@ process RUN_HYBRACTER_SAMPLE {
     export TMPDIR="\$PWD/.tmp"
     export TMP="\$TMPDIR"
     export TEMP="\$TMPDIR"
-    mkdir -p "\$TMPDIR"
+    export XDG_CACHE_HOME="\$TMPDIR/cache"
+    mkdir -p "\$XDG_CACHE_HOME"
     trap 'rm -rf -- "\$TMPDIR"' EXIT
 
     printf '%s,%s\\n' '${sample_label}' '${concat_fastq_gz}' > list.csv
